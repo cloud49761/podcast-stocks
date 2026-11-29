@@ -150,6 +150,18 @@ YAHOO_SYMBOL_MAP = {
     "UHR": "UHR.SW",
     "ADYEN": "ADYEN.AS",
     "EXO": "EXO.AS",
+    # Renamed tickers from the Jan-Oct 2024 backfill (added 28 Nov 2026):
+    # the rows keep their episode-time ticker, but StockAnalysis returns
+    # 400 for the old symbol (verified 29 Nov 2026), so the Yahoo fallback
+    # must use the current symbol. GLASF->GLAS on the 30 Jun 2026 NYSE
+    # listing; GCI->TDAY on the 18 Nov 2025 USA TODAY Co. rename;
+    # PWFL->AIOT on the Aug 2024 Powerfleet rebrand; TLNE->TLN on the
+    # 10 Jul 2024 Nasdaq listing. Yahoo covers all four new symbols
+    # (used for the backfill entry prices).
+    "GLASF": "GLAS",
+    "GCI": "TDAY",
+    "PWFL": "AIOT",
+    "TLNE": "TLN",
 }
 
 # Never re-price: WBD ceased trading after the 5 Oct 2026 close.

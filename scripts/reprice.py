@@ -164,8 +164,19 @@ YAHOO_SYMBOL_MAP = {
     "TLNE": "TLN",
 }
 
-# Never re-price: WBD ceased trading after the 5 Oct 2026 close.
-HELD_TICKERS = {"WBD"}
+# Never re-price: rows priced to a final value because the stock stopped
+# trading (take-private / delisting). Their stored `last` is a deal or
+# final-trade price, not a recent market close, so the cross-check fails
+# on every run and blocks the whole re-price (Mon 30 Nov 2026 run failed
+# this way). WBD ceased trading after the 5 Oct 2026 close; RCM was
+# acquired at $14.30/share cash (completed 19 Nov 2024); FFNW paid
+# $23.30/share in total liquidating distributions (deal closed 11 Apr
+# 2025); WOW was taken private at $5.20 (completed 31 Dec 2025); ESR
+# (1821.HK) was privatised at HK$13.00 (delisted 3 Jul 2025); Dowlais
+# (DWL.L) was acquired, last close 93.85p on 2 Feb 2026 (delisted 4 Feb
+# 2026); Dentalcorp (DNTL.TO) was taken private at C$11.00 (delisted
+# Jan 2026). Held rows keep their stored last/ret/spy/excess exactly.
+HELD_TICKERS = {"WBD", "RCM", "FFNW", "WOW", "1821.HK", "DWL.L", "DNTL.TO"}
 
 # A ticker whose latest close is more than this many calendar days before the
 # target date is treated as stale data and fails the run.
@@ -840,6 +851,23 @@ def main():
                 new_texts.append(obj)
                 continue
             _ad, a_entry = close_on_or_before(adj_series, _entry_date)
+            if a_entry is None:
+                # Adjusted history is only 1y: a total-return row whose
+                # entry is older than a year (OCI.AS, entry 9 Oct 2024)
+                # has no adjusted entry in it. Fall back to Yahoo 5y
+                # adjusted closes for the entry lookup (the strip code
+                # already does this); the 1y series still supplies the
+                # target close below.
+                _sym = YAHOO_SYMBOL_MAP.get(ticker, ticker)
+                try:
+                    _adj5 = get_yahoo_5y_adj(_sym)
+                except RuntimeError as exc:
+                    _adj5 = None
+                    warnings.append(
+                        "%s: Yahoo 5y adjusted history unavailable (%s)"
+                        % (ticker, exc))
+                if _adj5 is not None:
+                    _ad, a_entry = close_on_or_before(_adj5, _entry_date)
             if a_entry is None:
                 errors.append("%s: no adjusted close on or before entry %s"
                               % (ticker, _entry_date))

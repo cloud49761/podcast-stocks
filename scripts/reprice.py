@@ -59,6 +59,25 @@ Method (matches the manual re-prices to date):
     1y merged with Yahoo 5y (StockAnalysis wins where both exist).
     A Yahoo failure for a ticker's strip history never fails the run:
     that record's strip is left unchanged and a warning is logged.
+  * Close guard: the target date is capped at the latest fully-closed
+    trading day. Before 16:00 ET on a weekday, today's bar — if already
+    published — is still intraday (StockAnalysis and Yahoo both publish
+    today's row with the live price during market hours), so the target
+    is strictly before today; at/after 16:00 ET today is allowed. The
+    cap applies to the SPY target and to every per-ticker close lookup
+    (they all read through the target), so a run that fires before the
+    close prices to the last completed close instead of aborting — it
+    never writes live prices as closes. (The Tue 1 Dec 2026 run fired
+    ~19h late, at 12:45 EST Wed 2 Dec, and wrote mid-day prices
+    labelled "2 Dec 2026": SPY 740.43 vs the 1 Dec close 739.05.)
+    If the file's as-of date is ahead of the capped target, a previous
+    run wrote intraday prices: the cross-check then also accepts a
+    stored `last` that matches the bar on the as-of date itself, so the
+    run can re-price the record back to the last completed close; and a
+    strip window whose exit is after the capped target but already
+    holds a value is reset to null, because it could only have been
+    filled from intraday prices. --now overrides the clock the guard
+    reads (testing only).
   * Cross-check: every ticker's close on the as-of date (or latest close on
     or before it) must match the file's stored `last` value. Any mismatch
     means a wrong symbol or bad data, so the run fails loudly and writes
@@ -80,9 +99,11 @@ Method (matches the manual re-prices to date):
     Yahoo rate-limiting can never fail the run.
 
 Usage:
-  python3 scripts/reprice.py [--file path/to/index.html]
+  python3 scripts/reprice.py [--file path/to/index.html] [--now ISO-8601]
   (default file is index.html next to the scripts/ directory, i.e. the repo
-  root). When GITHUB_OUTPUT is set (GitHub Actions), writes
+  root). --now overrides the current time for the close guard (testing
+  only; a naive value is read as America/New_York). When GITHUB_OUTPUT
+  is set (GitHub Actions), writes
   target_date / spy_close / records_repriced there for the workflow to use
   in its commit message.
 """
@@ -96,8 +117,9 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
+from zoneinfo import ZoneInfo
 
 # ---------------------------------------------------------------- constants
 
@@ -198,6 +220,32 @@ def fmt_date(d):
 
 def parse_file_date(s):
     return datetime.strptime(s, "%d %b %Y").date()
+
+
+ET = ZoneInfo("America/New_York")
+
+MARKET_CLOSE_HOUR_ET = 16
+
+
+def latest_closed_day(now_et):
+    """Latest date whose market close is final as of `now_et`
+    (America/New_York). Before 16:00 ET on a weekday, today's bar —
+    if already published — is still intraday, so the latest closed
+    day is strictly before today. At/after 16:00 ET today is a real
+    close. Weekends are harmless: today is not a trading day, so the
+    series max is Friday in any case."""
+    if now_et.weekday() < 5 and now_et.hour < MARKET_CLOSE_HOUR_ET:
+        return (now_et - timedelta(days=1)).date()
+    return now_et.date()
+
+
+def parse_now(s):
+    """Parse a --now override (ISO 8601). A naive value is read as
+    America/New_York; an aware value is converted to it."""
+    dt = datetime.fromisoformat(s)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=ET)
+    return dt.astimezone(ET)
 
 
 def r2(x):
@@ -529,6 +577,10 @@ def main():
     ap = argparse.ArgumentParser(description="Daily re-price for the podcast stock tracker.")
     ap.add_argument("--file", default=None,
                     help="path to index.html (default: index.html next to scripts/)")
+    ap.add_argument("--now", default=None,
+                    help="override the current time (ISO 8601, read as "
+                         "America/New_York when naive) for the close guard "
+                         "— testing only; default is the real current time")
     args = ap.parse_args()
 
     if args.file:
@@ -558,7 +610,25 @@ def main():
     if as_of_spy_date != as_of:
         sys.exit("ERROR: no SPY close on the as-of date %s (latest on/before: %s)"
                  % (as_of_str, as_of_spy_date))
-    target = max(spy_series)
+    # --- close guard: never treat an intraday day as the target close ---
+    # A run that fires before the market close must not take max(series)
+    # as its target: StockAnalysis (and Yahoo) already publish today's
+    # row with the live price during market hours. Cap the target at the
+    # latest fully-closed trading day; every per-ticker lookup reads
+    # through the target, so the whole run prices to the last completed
+    # close instead of writing live prices. If the series max is already
+    # on or before the guard date (data not yet published, or a weekend
+    # run), the cap changes nothing.
+    now_et = parse_now(args.now) if args.now else datetime.now(ET)
+    guard_date = latest_closed_day(now_et)
+    series_max = max(spy_series)
+    target = min(series_max, guard_date)
+    if target < series_max:
+        print("guard: run fired %s ET (before the 16:00 close) — capping "
+              "target at the last completed close %s, ignoring the "
+              "intraday %s bar"
+              % (now_et.strftime("%a %d %b %Y %H:%M"), fmt_date(target),
+                 fmt_date(series_max)))
     target_spy = r2(spy_series[target])
     # Round the SPY closes to 2dp first: the API can return extra
     # precision (e.g. 24.703), and the 2dp values are the true closes.
@@ -805,6 +875,23 @@ def main():
                 if abs(cc - f["last"]) <= tol:
                     matched = cd
                     break
+            if matched is None and target < as_of:
+                # Recovery: the file's as-of date is ahead of the
+                # guard-capped target, which can only mean a previous
+                # run wrote intraday prices as closes (see the close
+                # guard above). The stored `last` is then today's
+                # intraday bar, so it cannot match any close on or
+                # before the target — but it should match the bar on
+                # the as-of date itself. Accept that as `matched`, so
+                # the run can re-price the record back to the last
+                # completed close instead of aborting. (Once the day
+                # has closed, the intraday bar is replaced by the true
+                # close and this fallback no longer matches — the
+                # record then fails loudly, as it should.)
+                _ad, _ac = close_on_or_before(series, as_of)
+                if (_ad == as_of and _ac is not None
+                        and abs(r2(_ac) - f["last"]) <= tol):
+                    matched = _ad
             if matched is None:
                 errors.append(
                     "%s: cross-check failed — stored last %.2f matches no "
@@ -999,9 +1086,25 @@ def main():
                         _exit = strip_exit_date(_entry_date, (_name, _days, _months))
                         _stored = _cur.get(_name)
                         if _exit > target:
-                            # Window not yet elapsed: keep the stored
-                            # value (normally null).
-                            _new[_name] = _stored
+                            # Window not yet elapsed. A stored value
+                            # here could only have been filled by a run
+                            # that treated an intraday day as closed
+                            # (a legitimate run only fills windows whose
+                            # exit is on or before its target, and
+                            # targets never move backwards) — so it is
+                            # a live price written as a close, and it
+                            # must not be frozen in: reset it to null
+                            # so the window is filled correctly once it
+                            # has really elapsed.
+                            if _stored is not None:
+                                warnings.append(
+                                    "%s strip %s: stored %.2f but window "
+                                    "exits %s, after the last completed "
+                                    "close %s — resetting to null (filled "
+                                    "from intraday prices)"
+                                    % (ticker, _name, _stored,
+                                       fmt_date(_exit), target_str))
+                            _new[_name] = None
                             continue
                         # Exit reached: recompute (for validation), then
                         # decide. A stored value is never overwritten.

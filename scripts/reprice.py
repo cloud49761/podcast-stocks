@@ -59,6 +59,13 @@ Method (matches the manual re-prices to date):
     1y merged with Yahoo 5y (StockAnalysis wins where both exist).
     A Yahoo failure for a ticker's strip history never fails the run:
     that record's strip is left unchanged and a warning is logged.
+  * Blank-strip check (8 Dec 2026): after the loop, every priced Long
+    is scanned for a strip window whose exit has elapsed but is still
+    null. Held/takeover rows are excluded (null by design) and new
+    Longs with no elapsed window never flag, so a flag always means an
+    elapsed window was not filled — the MSGS TIP599 strip was all-null
+    from the 20 Nov 2026 strip launch until this check was added,
+    hidden by the aggregate filled-strip count.
   * Close guard: the target date is capped at the latest fully-closed
     trading day. Before 16:00 ET on a weekday, today's bar — if already
     published — is still intraday (StockAnalysis and Yahoo both publish
@@ -549,6 +556,53 @@ def set_strip(obj, strip):
         raise RuntimeError("strip did not update as expected in %s"
                            % obj[:80])
     return new_obj
+
+
+def blank_strip_flags(objects, target):
+    """Longs whose strip still has a null window whose exit has elapsed.
+
+    Returns a list of (ticker, entry_date_str, null_elapsed_windows) for
+    each priced Long whose strip field exists and has at least one window
+    with exit <= target still null. A window whose exit has not elapsed
+    yet is legitimately null, so new Longs never flag; held/takeover rows
+    (HELD_TICKERS) are skipped by design and their strips are null
+    forever; Longs with no strip field (no-price holdings) are skipped.
+
+    Added 8 Dec 2026: the MSGS TIP599 strip was all-null since the strip
+    launched 20 Nov 2026 and hid in the aggregate "185 of 195 strips
+    filled" count, because the other blanks were new picks whose windows
+    had not run yet. A per-row check like this one is the only thing
+    that catches a silent series gap (MSGS: the MSGR leg only exists
+    from the Oct 2026 spin-off, so pre-spin-off dates were dropped).
+    A flag here is not necessarily a code bug — a Yahoo fetch failure
+    on that run leaves the same nulls, and the run already logs a
+    "strip history unavailable" warning for that ticker — but an
+    elapsed window still null always deserves a line in the log.
+    """
+    flags = []
+    for obj in objects:
+        head, _ = split_head(obj)
+        _lm = re.search(r'list:"([^"]+)"', head)
+        if not _lm or _lm.group(1) != "Long":
+            continue
+        strip = parse_strip(obj)
+        if strip is None:
+            continue
+        f = record_fields(obj)
+        if f["ticker"] in HELD_TICKERS:
+            continue
+        _em = re.search(r'entryDate:"([^"]+)"', head)
+        if not _em:
+            continue
+        entry_date = parse_file_date(_em.group(1))
+        null_elapsed = [
+            name for name, _days, _months in STRIP_WINDOWS
+            if strip_exit_date(entry_date, (name, _days, _months)) <= target
+            and strip.get(name) is None
+        ]
+        if null_elapsed:
+            flags.append((f["ticker"], _em.group(1), null_elapsed))
+    return flags
 
 
 def replace_fields(obj, values):
@@ -1046,13 +1100,25 @@ def main():
                         _strip_series = _hl
                     else:
                         try:
-                            _k5 = get_yahoo_5y("MSGK")
+                            _k5 = get_yahoo_5y_adj("MSGK")
                             _r5 = get_yahoo_5y("MSGR")
                             _strip_series = {}
                             for _d in sorted(_k5):
                                 _dd, _cc = close_on_or_before(_r5, _d)
                                 if _dd is not None:
                                     _strip_series[_d] = r2(_k5[_d] + 0.5 * _cc)
+                                else:
+                                    # Before the 26 Oct 2026 spin-off there
+                                    # is no MSGR leg. Yahoo's MSGK history
+                                    # is spin-off-adjusted (close ==
+                                    # adjclose on every date checked, Jan
+                                    # 2024–Nov 2025), so the adjusted MSGK
+                                    # close alone is the combined holding's
+                                    # value on the post-spin-off basis —
+                                    # and is what the TIP599 entry $142.24
+                                    # is priced from. Dropping these dates
+                                    # left the TIP599 strip null forever.
+                                    _strip_series[_d] = r2(_k5[_d])
                         except RuntimeError as exc:
                             warnings.append("%s: strip history unavailable "
                                             "(%s) — strip unchanged" % (ticker, exc))
@@ -1139,6 +1205,20 @@ def main():
                         continue
         new_texts.append(obj)
         repriced += 1
+
+    # --- blank-strip check (8 Dec 2026, MSGS TIP599) -------------------
+    # Flag any priced Long whose strip still has an elapsed window null.
+    # Printed immediately (not only in the warnings block at the end) so
+    # it surfaces even on an idempotent run, where nothing is written
+    # and the summary/warnings are skipped, and even when the run later
+    # refuses to write because of errors.
+    for _ticker, _entry, _null_windows in blank_strip_flags(new_texts, target):
+        _msg = ("BLANK-STRIP CHECK: %s (entry %s) has elapsed window(s) "
+                "still null: %s — investigate (series gap or strip-history "
+                "fetch failure); held/takeover rows are excluded by design"
+                % (_ticker, _entry, ",".join(_null_windows)))
+        print("  " + _msg)
+        warnings.append(_msg)
 
     if errors:
         print("ERRORS — refusing to write index.html:", file=sys.stderr)

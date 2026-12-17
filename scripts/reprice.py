@@ -30,12 +30,14 @@ Method (matches the manual re-prices to date):
   * Entry prices, classifications and entry dates NEVER change.
   * ret  = (last / entry - 1) * 100, except total-return rows, where
     ret = (adjusted last / adjusted entry - 1) * 100.
-  * The file stores no SPY entry price per record, so the SPY entry close is
-    recovered from the stored spy return and the SPY close on the file's
-    current as-of date:  spy_entry = as_of_spy_close / (1 + stored_spy/100).
-    This preserves special cases (e.g. EQT, whose SPY entry is the 20 Jun
-    2025 close because 19 Jun was Juneteenth). New spy return is then
-    (new_spy_close / spy_entry - 1) * 100.
+  * The SPY entry close is taken from SPY history at the record's entry
+    date (first SPY close on/after it — a foreign entry can fall on a US
+    holiday, e.g. EQT entry 19 Jun 2025 Juneteenth -> 20 Jun close), so
+    spy is always the true entry-to-target return. (Until 17 Dec 2026 it
+    was recovered from the stored spy return; that preserved any basis
+    error in the stored value forever and 139 rows had drifted.) Recovery
+    remains only as a fallback when SPY history cannot reach the entry
+    date. New spy return is (new_spy_close / spy_entry - 1) * 100.
   * excess = unrounded ret minus unrounded spy; all values rounded to 2dp
     (Decimal, round-half-up). Foreign rows are priced in their listing
     currency, FX-unadjusted vs USD SPY.
@@ -45,14 +47,13 @@ Method (matches the manual re-prices to date):
     calendar offset (7 days, 1, 3, 6, 12 months); the ticker and SPY
     closes are the most recent on or before that exit date (so a US
     holiday exit uses the prior close for SPY). A window is null until
-    its exit date is on or before the run's target date. A window that
-    already has a stored (non-null) value is never overwritten: once a
-    window has elapsed its value is a historical fact, and the original
-    19 Nov 2026 computation is not exactly reproducible for every ticker
-    (foreign rows' stored SPY returns do not match the actual SPY close
-    on their entry dates), so preserving them keeps the displayed values
-    stable. Only newly-elapsed windows (stored null, exit now reached)
-    are filled in. Strip history comes from Yahoo chart data (range=5y),
+    its exit date is on or before the run's target date. Elapsed windows
+    are recomputed from history on every run and the recomputed value is
+    written (since 17 Dec 2026, when the SPY entry close began coming
+    from SPY history; before that, stored windows were preserved and
+    had drifted with the old recovered-SPY-entry method). A stored
+    value is kept only when the history needed to recompute it is
+    unavailable. Strip history comes from Yahoo chart data (range=5y),
     because StockAnalysis caps at 1y and cannot reach Nov 2024 entries;
     the 1y series already fetched for the re-price is reused when it
     covers the entry date. SPY history for the strip is StockAnalysis
@@ -132,8 +133,8 @@ from zoneinfo import ZoneInfo
 
 STOCKANALYSIS_HISTORY = ("https://api.stockanalysis.com/api/symbol/s/{sym}"
                          "/history?range=1y&period=Daily")
-YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=1y&interval=1d"
-YAHOO_CHART_5Y = "https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=5y&interval=1d"
+YAHOO_CHART = "https://query2.finance.yahoo.com/v8/finance/chart/{sym}?range=1y&interval=1d"
+YAHOO_CHART_5Y = "https://query2.finance.yahoo.com/v8/finance/chart/{sym}?range=5y&interval=1d"
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
@@ -204,12 +205,27 @@ YAHOO_SYMBOL_MAP = {
 # (1821.HK) was privatised at HK$13.00 (delisted 3 Jul 2025); Dowlais
 # (DWL.L) was acquired, last close 93.85p on 2 Feb 2026 (delisted 4 Feb
 # 2026); Dentalcorp (DNTL.TO) was taken private at C$11.00 (delisted
-# Jan 2026). Held rows keep their stored last/ret/spy/excess exactly.
-HELD_TICKERS = {"WBD", "RCM", "FFNW", "WOW", "1821.HK", "DWL.L", "DNTL.TO"}
+# Jan 2026); OCI (OCI.AS) was delisted 27 Nov 2026 after the Orascom
+# Construction combination (final trading day 26 Nov 2026, last close
+# EUR 4.14). Held rows keep their stored last/ret/spy/excess exactly.
+# Per John's ruling 17 Dec 2026, a held row's spy/excess stop at the
+# deal/last-trade date (the pick's outcome is settled then), not at the
+# file as-of date; the stored values are on that basis and must not be
+# "refreshed" to a later SPY close.
+HELD_TICKERS = {"WBD", "RCM", "FFNW", "WOW", "1821.HK", "DWL.L", "DNTL.TO",
+                "OCI.AS"}
 
 # A ticker whose latest close is more than this many calendar days before the
 # target date is treated as stale data and fails the run.
 MAX_STALE_DAYS = 10
+
+# Cross-check window: the stored `last` must match a real close within this
+# many days before the as-of date. Wider than MAX_STALE_DAYS because a
+# Yahoo ticker can be left behind for weeks while Yahoo rate-limits the
+# runner (Dec 2026: frozen at 2 Dec closes while the file reached 16 Dec);
+# its stored value is still a genuine close, just an old one. The tight
+# tolerance below is what catches a wrong symbol.
+CROSS_CHECK_DAYS = 45
 
 # Cross-check tolerance for stored `last` vs the source's as-of close: the
 # larger of 2 cents or 0.05% of the price.
@@ -380,6 +396,14 @@ def close_on_or_before(series, target):
         else:
             break
     return (best, series[best]) if best is not None else (None, None)
+
+
+def close_on_or_after(series, target):
+    """First close on or after `target` -> (date, close) or (None, None)."""
+    for d in sorted(series):
+        if d >= target:
+            return (d, series[d])
+    return (None, None)
 
 
 # ---------------------------------------------------------------- parsing
@@ -723,8 +747,7 @@ def main():
     repriced = 0
     refreshed_52w = 0
     strip_filled = 0
-    strip_preserved = 0
-    strip_mismatch = 0
+    strip_corrected = 0
     skipped_no_price = 0
     skipped_held = 0
     skipped_foreign = 0
@@ -901,8 +924,8 @@ def main():
         # The stored `last` must be a real recent close for this ticker.
         # It is normally the close on the as-of date, but a ticker whose
         # source was unavailable on a previous run (e.g. a Yahoo ticker
-        # left behind by a 429) can legitimately be a few closes behind,
-        # so for non-MSGS tickers accept any close within MAX_STALE_DAYS
+        # left behind by a 429) can legitimately be weeks behind,
+        # so for non-MSGS tickers accept any close within CROSS_CHECK_DAYS
         # before the as-of date. MSGS is priced from StockAnalysis and is
         # always current, so it keeps the strict check.
         tol = max(TOL_ABS, TOL_REL * abs(f["last"]))
@@ -922,7 +945,7 @@ def main():
                 continue
             recent = sorted(
                 ((dd, r2(cc)) for dd, cc in series.items()
-                 if dd <= target and abs((as_of - dd).days) <= MAX_STALE_DAYS),
+                 if dd <= target and abs((as_of - dd).days) <= CROSS_CHECK_DAYS),
                 reverse=True)
             matched = None
             for cd, cc in recent:
@@ -946,11 +969,27 @@ def main():
                 if (_ad == as_of and _ac is not None
                         and abs(r2(_ac) - f["last"]) <= tol):
                     matched = _ad
+            if matched is None and as_of_last:
+                # Recovery: sources publish a preliminary close on the
+                # evening of the trading day and sometimes revise it
+                # afterwards (e.g. GOOGL/AMZN 16 Dec 2026, revised by
+                # ~0.08%). The stored `last` is then the preliminary bar
+                # and matches no final close, which would block every
+                # later run. Accept it when it sits within 0.25% of the
+                # as-of close — far tighter than a wrong symbol would
+                # land — and re-price from the fetched series.
+                if abs(f["last"] - as_of_last) <= 0.0025 * abs(as_of_last):
+                    matched = as_of_d
+                    warnings.append(
+                        "%s: stored last %.2f matches no close but is "
+                        "within 0.25%% of the %s close %.2f — treating "
+                        "as a revised preliminary bar"
+                        % (ticker, f["last"], as_of_str, as_of_last))
             if matched is None:
                 errors.append(
                     "%s: cross-check failed — stored last %.2f matches no "
                     "close within %d days before %s"
-                    % (ticker, f["last"], MAX_STALE_DAYS, as_of_str))
+                    % (ticker, f["last"], CROSS_CHECK_DAYS, as_of_str))
                 new_texts.append(obj)
                 continue
 
@@ -1023,17 +1062,31 @@ def main():
             unrounded_ret = (a_last / a_entry - 1.0) * 100.0
         else:
             unrounded_ret = (new_last / f["entry"] - 1.0) * 100.0
-        # SPY base is the close on the date the stored `last` was
-        # priced to (matched), not necessarily the file as-of date:
-        # a row added ahead of the file (SPGI, entry 23 Nov, file
-        # as-of 20 Nov) has its spy return measured from its own
-        # priced-to date.
-        if ticker == "MSGS":
-            _spy_base = as_of_spy
-        else:
-            _bd, _bs = close_on_or_before(spy_series, matched)
-            _spy_base = r2(_bs)
-        spy_entry = _spy_base / (1.0 + f["spy"] / 100.0)
+        # SPY entry close from SPY history at the entry date (first SPY
+        # close on/after it — a foreign entry can fall on a US holiday).
+        # Deriving it from history every run keeps spy on the true
+        # entry-to-target basis; recovering it from the stored spy
+        # return preserved any basis error in the stored value forever
+        # (139 rows had drifted by Dec 2026, foreign rows frozen since
+        # the Yahoo outage worst). Recovery remains only as a fallback
+        # when SPY history cannot reach the entry date (Yahoo 5y fetch
+        # failed and the entry predates the StockAnalysis 1y window):
+        # then the base is the SPY close on the date the stored `last`
+        # was priced to (matched), not necessarily the file as-of date.
+        spy_entry = None
+        _em2 = re.search(r'entryDate:"([^"]+)"', obj)
+        if _em2:
+            _sd, _sc = close_on_or_after(
+                spy_strip_series, parse_file_date(_em2.group(1)))
+            if _sc is not None:
+                spy_entry = r2(_sc)
+        if spy_entry is None:
+            if ticker == "MSGS":
+                _spy_base = as_of_spy
+            else:
+                _bd, _bs = close_on_or_before(spy_series, matched)
+                _spy_base = r2(_bs)
+            spy_entry = _spy_base / (1.0 + f["spy"] / 100.0)
         unrounded_spy = (target_spy / spy_entry - 1.0) * 100.0
         try:
             obj = replace_fields(obj, {
@@ -1076,12 +1129,16 @@ def main():
                             "leaving h52/l52 unchanged" % (ticker, tgt_d))
 
         # --- maintain the return strip (Longs only) -------------------
-        # Recompute each elapsed window, but never overwrite a stored
-        # (non-null) value: once a window has elapsed its value is a
-        # historical fact. Only newly-elapsed windows (stored null,
-        # exit now reached) are filled in. Non-Long records keep no
-        # strip. A Yahoo failure for the strip history leaves the
-        # strip unchanged (warning only).
+        # Recompute each elapsed window from price history and write the
+        # recomputed value, overwriting the stored one: with the SPY
+        # entry close derived from SPY history (17 Dec 2026), the
+        # recomputation is exact, and overwriting keeps every window on
+        # the true basis (stored windows computed under the old
+        # recovered-SPY-entry method had drifted with it). A stored
+        # value is kept only when the history needed to recompute it is
+        # unavailable. Non-Long records keep no strip. A Yahoo failure
+        # for the strip history leaves the strip unchanged (warning
+        # only).
         _head, _ = split_head(obj)
         _lm = re.search(r'list:"([^"]+)"', _head)
         if _lm and _lm.group(1) == "Long":
@@ -1172,8 +1229,10 @@ def main():
                                        fmt_date(_exit), target_str))
                             _new[_name] = None
                             continue
-                        # Exit reached: recompute (for validation), then
-                        # decide. A stored value is never overwritten.
+                        # Exit reached: recompute from history and write
+                        # the recomputed value (see above). Keep the
+                        # stored value only when history cannot reach
+                        # the exit date.
                         _td, _tc = close_on_or_before(_strip_series, _exit)
                         _sd, _sc = close_on_or_before(spy_strip_series, _exit)
                         if _tc is None or _sc is None:
@@ -1183,18 +1242,11 @@ def main():
                                  - 1.0) * 100.0
                         _uspy = (_sc / spy_entry - 1.0) * 100.0
                         _val = r2(_uret - _uspy)
-                        if _stored is not None:
-                            _new[_name] = _stored
-                            strip_preserved += 1
-                            if _val != _stored:
-                                strip_mismatch += 1
-                                warnings.append(
-                                    "%s strip %s: recomputed %.2f "
-                                    "!= stored %.2f — keeping stored"
-                                    % (ticker, _name, _val, _stored))
-                        else:
-                            _new[_name] = _val
+                        _new[_name] = _val
+                        if _stored is None:
                             strip_filled += 1
+                        elif _val != _stored:
+                            strip_corrected += 1
                     try:
                         _obj2 = set_strip(obj, _new)
                         if _obj2 != obj:
@@ -1278,9 +1330,9 @@ def main():
     with open(index_path, "w", encoding="utf-8") as fh:
         fh.write(new_html)
 
-    print("re-priced %d records to %s (SPY %.2f); refreshed 52-week high/low on %d; strip: %d window(s) newly filled, %d preserved, %d recompute mismatch(es) kept stored; skipped %d no-price, %d held, %d Yahoo-unavailable"
+    print("re-priced %d records to %s (SPY %.2f); refreshed 52-week high/low on %d; strip: %d window(s) newly filled, %d corrected to the recomputed value; skipped %d no-price, %d held, %d Yahoo-unavailable"
           % (repriced, target_str, target_spy, refreshed_52w,
-             strip_filled, strip_preserved, strip_mismatch,
+             strip_filled, strip_corrected,
              skipped_no_price, skipped_held, skipped_foreign))
     for w in warnings:
         print("  warning: " + w)

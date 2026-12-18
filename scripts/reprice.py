@@ -92,7 +92,10 @@ Method (matches the manual re-prices to date):
     nothing.
   * WBD is held at $30.95 (ceased trading after the 5 Oct 2026 close; no
     later close exists) and is never re-priced.
-  * MSGS is tracked as a combined holding: 1 MSGK + 0.5 x MSGR.
+  * MSGS is tracked as a combined holding: 1 MSGK + 0.5 x MSGR. FDX
+    likewise since the 1 Jun 2026 FedEx Freight spin-off: 1 FDX + 0.5 x
+    FDXF, entry at the actual pre-spin close; its strip windows all
+    elapsed pre-spin and are kept as stored.
   * Records with no `last` value (no ticker, exits with no prices,
     GMWKF, EVO x2, LMN) are left unchanged.
   * Idempotent: a second run for the same close changes nothing and exits 0
@@ -169,6 +172,8 @@ YAHOO_TICKERS = {
     "RMS.PA",     # Hermes, Paris
     "UHR",        # Swatch, Zurich
     "WISE.L",     # Wise, London
+    "HMST",       # HomeStreet, merged into MCHB (2023 backfill)
+    "MODG",       # Topgolf Callaway, renamed CALY (2023 backfill)
 }
 
 # File ticker -> Yahoo symbol, for the bare foreign tickers (the dotted
@@ -192,6 +197,13 @@ YAHOO_SYMBOL_MAP = {
     "GCI": "TDAY",
     "PWFL": "AIOT",
     "TLNE": "TLN",
+    # Renamed tickers from the 2023 backfill (added Dec 2026): HMST
+    # (HomeStreet) merged into Mechanics Bank (MCHB); MODG (Topgolf
+    # Callaway) renamed CALY. StockAnalysis returns 400 for both old
+    # symbols (verified 17 Dec 2026); Yahoo covers the successors.
+    "HMST": "MCHB",
+    "MODG": "CALY",
+    "BRK.B": "BRK-B",  # Yahoo spelling (strip history; SA takes BRK.B)
 }
 
 # Never re-price: rows priced to a final value because the stock stopped
@@ -207,13 +219,16 @@ YAHOO_SYMBOL_MAP = {
 # 2026); Dentalcorp (DNTL.TO) was taken private at C$11.00 (delisted
 # Jan 2026); OCI (OCI.AS) was delisted 27 Nov 2026 after the Orascom
 # Construction combination (final trading day 26 Nov 2026, last close
-# EUR 4.14). Held rows keep their stored last/ret/spy/excess exactly.
+# EUR 4.14); EA was taken private 4 Aug 2026 at $210 cash; Roku (ROKU)
+# was acquired by Fox, closed 6 Nov 2026 ($95.30 cash + 0.9799 FOXA,
+# $160.60 deal value). Held rows keep their stored last/ret/spy/excess
+# exactly.
 # Per John's ruling 17 Dec 2026, a held row's spy/excess stop at the
 # deal/last-trade date (the pick's outcome is settled then), not at the
 # file as-of date; the stored values are on that basis and must not be
 # "refreshed" to a later SPY close.
 HELD_TICKERS = {"WBD", "RCM", "FFNW", "WOW", "1821.HK", "DWL.L", "DNTL.TO",
-                "OCI.AS"}
+                "OCI.AS", "EA", "ROKU"}
 
 # A ticker whose latest close is more than this many calendar days before the
 # target date is treated as stale data and fails the run.
@@ -871,12 +886,16 @@ def main():
             continue
 
         # --- fetch the ticker's closes -----------------------------------
-        if ticker == "MSGS":
+        # Combined holdings: MSGS = MSGK + 0.5 MSGR (Oct 2026 spin-off);
+        # FDX = FDX + 0.5 FDXF (1 Jun 2026 FedEx Freight spin-off).
+        if ticker in ("MSGS", "FDX"):
+            _leg1, _leg2 = (("MSGK", "MSGR") if ticker == "MSGS"
+                            else ("FDX", "FDXF"))
             try:
-                msgk = series_for("MSGK")
-                msgr = series_for("MSGR")
+                msgk = series_for(_leg1)
+                msgr = series_for(_leg2)
             except RuntimeError as exc:
-                errors.append("MSGS: %s" % exc)
+                errors.append("%s: %s" % (ticker, exc))
                 new_texts.append(obj)
                 continue
             if msgk is None or msgr is None:
@@ -929,7 +948,7 @@ def main():
         # before the as-of date. MSGS is priced from StockAnalysis and is
         # always current, so it keeps the strict check.
         tol = max(TOL_ABS, TOL_REL * abs(f["last"]))
-        if ticker == "MSGS":
+        if ticker in ("MSGS", "FDX"):
             if as_of_last is None or abs(as_of_last - f["last"]) > tol:
                 errors.append(
                     "%s: cross-check failed — stored last %.2f but close "
@@ -1076,15 +1095,30 @@ def main():
         spy_entry = None
         _em2 = re.search(r'entryDate:"([^"]+)"', obj)
         if _em2:
-            _sd, _sc = close_on_or_after(
-                spy_strip_series, parse_file_date(_em2.group(1)))
-            if _sc is not None:
+            _entry_d = parse_file_date(_em2.group(1))
+            _sd, _sc = close_on_or_after(spy_strip_series, _entry_d)
+            # Guard (18 Dec 2026): when the Yahoo 5y fetch fails on the
+            # runner, spy_strip_series is only the StockAnalysis 1y
+            # window, and close_on_or_after then returns the window's
+            # first close for every older entry — the 17 Dec bot run
+            # reset 171 rows' spy to the 1y-window return (7.11%).
+            # Accept the history close only when it actually falls at
+            # the entry (within 5 days, for holidays/weekends);
+            # otherwise fall through to the recovery fallback below.
+            if _sc is not None and (_sd - _entry_d).days <= 5:
                 spy_entry = r2(_sc)
         if spy_entry is None:
             if ticker == "MSGS":
                 _spy_base = as_of_spy
             else:
-                _bd, _bs = close_on_or_before(spy_series, matched)
+                # Cap matched at the file as-of date: the cross-check
+                # can match the stored last against the target close
+                # itself when the price barely moved, which would
+                # freeze spy at its stored value (seen in simulation
+                # 18 Dec 2026). The stored spy basis is never later
+                # than the as-of date.
+                _bd, _bs = close_on_or_before(
+                    spy_series, min(matched, as_of))
                 _spy_base = r2(_bs)
             spy_entry = _spy_base / (1.0 + f["spy"] / 100.0)
         unrounded_spy = (target_spy / spy_entry - 1.0) * 100.0
@@ -1104,13 +1138,17 @@ def main():
         # Window ends on the date of the new close (tgt_d), so the high/low
         # is always as-of the same date as the price. For MSGS the series
         # is the combined MSGK + 0.5 x MSGR close.
-        if ticker == "MSGS":
+        if ticker in ("MSGS", "FDX"):
             hl_series = {}
             for d in sorted(msgk):
                 if d > tgt_d:
                     continue
                 _d2, c2 = close_on_or_before(msgr, d)
                 if _d2 is None:
+                    # FDX before the spin-off: the FDX close alone is
+                    # the combined holding's value then.
+                    if ticker == "FDX":
+                        hl_series[d] = r2(msgk[d])
                     continue
                 hl_series[d] = r2(msgk[d] + 0.5 * c2)
         else:
@@ -1151,7 +1189,13 @@ def main():
                 # Ticker series for the strip: reuse the 1y series when
                 # it covers the entry date, else Yahoo 5y.
                 _strip_series = None
-                if ticker == "MSGS":
+                if ticker == "FDX":
+                    # All strip windows elapsed before the Jun 2026
+                    # spin-off; stored values are final. Yahoo's FDX
+                    # history is spin-adjusted, so recomputing against
+                    # the actual pre-spin entry would misstate them.
+                    _strip_series = None
+                elif ticker == "MSGS":
                     _hl = hl_series
                     if _hl and min(_hl) <= _entry_date:
                         _strip_series = _hl

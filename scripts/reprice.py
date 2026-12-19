@@ -228,7 +228,9 @@ YAHOO_SYMBOL_MAP = {
 # file as-of date; the stored values are on that basis and must not be
 # "refreshed" to a later SPY close.
 HELD_TICKERS = {"WBD", "RCM", "FFNW", "WOW", "1821.HK", "DWL.L", "DNTL.TO",
-                "OCI.AS", "EA", "ROKU"}
+                "OCI.AS", "EA", "ROKU",
+                # 2022 backfill takeovers/delistings (SPY stops at deal date)
+                "TWTR", "LFG", "PZN", "X", "PSKY", "DBRG", "QRTEA", "SWMA.ST"}
 
 # A ticker whose latest close is more than this many calendar days before the
 # target date is treated as stale data and fails the run.

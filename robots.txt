@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://cloud49761.github.io/podcast-stocks/sitemap.xml

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>Findings — Podcast Stock Tracker</title>
+<meta name="description" content="We tracked 350 podcast stock picks for five years and measured each one against the S&P 500. 41% beat the market. The stocks speakers passed on did better than the picks." />
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#f3f5f7; --surface:#ffffff; --surface2:#f1f4f7; --surface3:#e8edf2;
+    --ink:#0b1f3a; --ink2:#475569; --ink3:#8494a7;
+    --line:#e2e8f0; --line2:#cbd5e1;
+    --navy:#0b1f3a;
+    --green:#15803d; --green-bg:#e7f6ec;
+    --red:#b91c1c; --red-bg:#fdeeee;
+    --accent:#0b3b7a; --accent-hover:#0a3268;
+    --shadow:0 1px 2px rgba(11,31,58,.05),0 4px 16px rgba(11,31,58,.05);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0c1220; --surface:#131c2e; --surface2:#1a2639; --surface3:#22314a;
+      --ink:#eef2f7; --ink2:#a9b7c8; --ink3:#71839a;
+      --line:#24314a; --line2:#33445f;
+      --navy:#eef2f7;
+      --green:#4ade80; --green-bg:#123524;
+      --red:#f87171; --red-bg:#3d1d1d;
+      --accent:#3b82c4; --accent-hover:#2f6dab;
+      --shadow:0 1px 2px rgba(0,0,0,.35),0 4px 16px rgba(0,0,0,.25);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px 72px}
+  a{color:var(--accent);text-decoration:none;font-weight:500}
+  a:hover{text-decoration:underline;text-underline-offset:3px}
+  .mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  ::selection{background:var(--accent);color:#fff}
+
+  header{padding:44px 0 4px}
+  .back{font-size:13.5px;margin:0 0 22px}
+  h1{font-size:38px;line-height:1.12;margin:0 0 16px;font-weight:800;letter-spacing:-.03em;color:var(--navy);max-width:900px}
+  .lede{font-size:16.5px;line-height:1.7;color:var(--ink2);max-width:820px;margin:0}
+  .lede strong{color:var(--ink);font-weight:600}
+  .asof{font-size:13px;color:var(--ink3);margin:18px 0 0}
+
+  .hero{margin-top:28px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px 20px}
+  .hero-h{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);margin-bottom:14px}
+  .hero-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 20px}
+  .hero-stat .v{font-size:30px;font-weight:800;line-height:1.15;letter-spacing:-.02em;color:var(--navy);font-variant-numeric:tabular-nums}
+  .hero-stat .l{font-size:12.5px;line-height:1.5;color:var(--ink2);margin-top:5px}
+  @media (max-width:640px){ .hero-stats{grid-template-columns:1fr} .hero{padding:16px} h1{font-size:30px} }
+
+  section{margin-top:52px;max-width:900px}
+  h2{font-size:22px;line-height:1.25;margin:0 0 10px;font-weight:700;letter-spacing:-.02em;color:var(--navy)}
+  p{margin:0 0 14px;line-height:1.7}
+  p strong{font-weight:600}
+  .note{font-size:13.5px;color:var(--ink2);line-height:1.65}
+
+  .summary-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin:18px 0 14px;overflow:hidden;max-width:900px}
+  table.summary{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.summary th{text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);padding:13px 12px 11px;border-bottom:2px solid var(--line);white-space:nowrap}
+  table.summary th:first-child,table.summary td:first-child{padding-left:16px}
+  table.summary th:last-child,table.summary td:last-child{padding-right:16px}
+  table.summary td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.5;font-variant-numeric:tabular-nums}
+  table.summary tbody tr:last-child td{border-bottom:none}
+  table.summary tbody tr:hover td{background:var(--surface2)}
+  table.summary th.r,table.summary td.r{text-align:right}
+  table.summary td.name{font-weight:600}
+  table.summary td .who{display:block;font-weight:400;font-size:12.5px;color:var(--ink2)}
+  .barcell{min-width:150px}
+  .bar{display:flex;align-items:center;gap:9px}
+  .bar .track{flex:1;height:8px;border-radius:999px;background:var(--surface3);overflow:hidden}
+  .bar .fill{display:block;height:100%;border-radius:999px;background:var(--accent)}
+  .bar .fill.good{background:var(--green)}
+  .bar .pct{font-weight:700;min-width:38px;text-align:right}
+  @media (max-width:640px){
+    .barcell{min-width:104px}
+    table.summary th,table.summary td{padding:11px 8px}
+    table.summary th:first-child,table.summary td:first-child{padding-left:12px}
+    table.summary th:last-child,table.summary td:last-child{padding-right:12px}
+    .hide-sm{display:none}
+  }
+
+  .cta{margin-top:52px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px;max-width:900px}
+  .cta h2{margin-bottom:8px}
+  .cta p{color:var(--ink2);margin-bottom:16px}
+  .btn{display:inline-block;background:var(--accent);color:#fff;font-weight:600;font-size:14px;padding:11px 20px;border-radius:10px}
+  .btn:hover{background:var(--accent-hover);text-decoration:none}
+
+  footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.65;color:var(--ink3);max-width:900px}
+  footer p{margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="back"><a href="index.html">&larr; Podcast Stock Tracker</a></p>
+  <h1>We tracked 350 podcast stock picks for five years. The passes beat the picks.</h1>
+  <p class="lede">Value-investing podcasts are full of stock pitches. We wrote down every explicit one we could find — who said it, in which episode, and what they said — then measured each pick against the S&amp;P 500 from the day after it aired. <strong>Most picks lost to the index. The stocks speakers looked at and decided not to buy did better than the ones they pitched.</strong></p>
+  <p class="asof">All figures as of the 18 Dec 2026 close. 808 records in total; returns measured against SPY over the same dates as each pick.</p>
+</header>
+
+<div class="hero" role="region" aria-label="Headline numbers">
+  <div class="hero-h">The short version</div>
+  <div class="hero-stats">
+    <div class="hero-stat"><div class="v">41%</div><div class="l">of 350 priced Long picks beat the S&amp;P 500 — 144 of them. The median pick trails the index by 5.8 points.</div></div>
+    <div class="hero-stat"><div class="v">55%</div><div class="l">of the 33 stocks speakers passed on beat the index after the episode. Median: +1.9 points.</div></div>
+    <div class="hero-stat"><div class="v">808</div><div class="l">records tracked since Jan 2022, across five shows. Every one is open: episode, quote, entry price, return.</div></div>
+  </div>
+</div>
+
+<section>
+  <h2>Picking stocks on a podcast is hard</h2>
+  <p>These are not random tipsters. They are fund managers, analysts and experienced value investors, talking about stocks they have usually researched for months. Even so, only 144 of 350 Long picks — 41% — are ahead of the S&amp;P 500 since the episode aired. The median pick is 5.8 points behind the index. The average pick is 2.4 points behind, pulled up by a handful of very large winners.</p>
+  <p>That gap between the median and the average is the real story. Most picks quietly underperform. A few do extraordinarily well, and they carry the average. Anyone copying every pitch would have needed to hold the losers as faithfully as the winners to get anywhere near the index.</p>
+</section>
+
+<section>
+  <h2>The passes beat the picks</h2>
+  <p>We also record the near-misses: stocks a speaker examined and decided not to buy (Pass), stocks they liked but were waiting on price for (Watchlist), and stocks discussed at length with no decision either way. None of these count as picks. But what happened to them afterwards is revealing.</p>
+  <div class="summary-wrap">
+    <table class="summary">
+      <thead><tr><th>Category</th><th class="r">Records</th><th>Beat the S&amp;P 500 since the episode</th><th class="r">Median vs index</th></tr></thead>
+      <tbody>
+        <tr><td class="name">Pass</td><td class="r">33</td><td class="barcell"><span class="bar"><span class="track"><span class="fill good" style="width:55%"></span></span><span class="pct">55%</span></span></td><td class="r pos">+1.9 pts</td></tr>
+        <tr><td class="name">Long (the picks)</td><td class="r">350</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:41%"></span></span><span class="pct">41%</span></span></td><td class="r neg">&minus;5.8 pts</td></tr>
+        <tr><td class="name">Discussed — no decision</td><td class="r">80</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:41%"></span></span><span class="pct">41%</span></span></td><td class="r neg">&minus;18.2 pts</td></tr>
+        <tr><td class="name">Watchlist</td><td class="r">43</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:33%"></span></span><span class="pct">33%</span></span></td><td class="r neg">&minus;20.2 pts</td></tr>
+        <tr><td class="name">Short</td><td class="r">3</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:33%"></span></span><span class="pct">33%</span></span></td><td class="r neg">&minus;18.8 pts</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The stocks speakers rejected did better than the stocks they pitched. The watchlist did worst of all: waiting for a better price mostly meant watching the stock go up without them, or catching it on the way down. The samples for Pass, Watchlist and Short are small, so treat the exact percentages with care — but the ordering is not flattering to conviction.</p>
+</section>
+
+<section>
+  <h2>Which show's picks did best?</h2>
+  <p>Long picks only, by show. Value After Hours comes out on top, and it is also the largest sample. Business Breakdowns, where each episode is a deep dive into one company, comes out worst — a detailed bull case turns out to be a poor predictor.</p>
+  <div class="summary-wrap">
+    <table class="summary">
+      <thead><tr><th>Show</th><th class="r">Long picks</th><th>Beat the S&amp;P 500</th><th class="r">Median vs index</th></tr></thead>
+      <tbody>
+        <tr><td class="name">Value After Hours</td><td class="r">133</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:46%"></span></span><span class="pct">46%</span></span></td><td class="r neg">&minus;1.3 pts</td></tr>
+        <tr><td class="name">The Investor's Podcast</td><td class="r">47</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:45%"></span></span><span class="pct">45%</span></span></td><td class="r neg">&minus;12.0 pts</td></tr>
+        <tr><td class="name">Yet Another Value Podcast</td><td class="r">53</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:42%"></span></span><span class="pct">42%</span></span></td><td class="r neg">&minus;10.5 pts</td></tr>
+        <tr><td class="name">Business Breakdowns</td><td class="r">111</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:34%"></span></span><span class="pct">34%</span></span></td><td class="r neg">&minus;24.9 pts</td></tr>
+        <tr><td class="name">Value Options</td><td class="r">6</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:33%"></span></span><span class="pct">33%</span></span></td><td class="r neg">&minus;1.1 pts</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">No show beats a coin flip. Value Options has only 6 Long picks, far too few to judge. Shows also cover different periods and styles, so this is a description, not a league table with a winner.</p>
+</section>
+
+<section>
+  <h2>Newer picks look better — so far</h2>
+  <p>By the year the episode aired, the hit rate has improved: 43% for 2022 picks, 36% for 2023, 38% for 2024, then 48% for both 2025 and 2026. Before reading too much into that, note the obvious: younger picks have had less time to go wrong. A pick from last year has survived one market; a pick from 2022 has survived four. Time is not kind to most stock picks, and these numbers will keep moving.</p>
+  <div class="summary-wrap">
+    <table class="summary">
+      <thead><tr><th>Episode year</th><th class="r">Long picks</th><th>Beat the S&amp;P 500</th><th class="r hide-sm">Median vs index</th></tr></thead>
+      <tbody>
+        <tr><td class="name">2022</td><td class="r">47</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:43%"></span></span><span class="pct">43%</span></span></td><td class="r neg hide-sm">&minus;11.9 pts</td></tr>
+        <tr><td class="name">2023</td><td class="r">89</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:36%"></span></span><span class="pct">36%</span></span></td><td class="r neg hide-sm">&minus;29.5 pts</td></tr>
+        <tr><td class="name">2024</td><td class="r">110</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:38%"></span></span><span class="pct">38%</span></span></td><td class="r neg hide-sm">&minus;13.9 pts</td></tr>
+        <tr><td class="name">2025</td><td class="r">33</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:48%"></span></span><span class="pct">48%</span></span></td><td class="r neg hide-sm">&minus;2.0 pts</td></tr>
+        <tr><td class="name">2026</td><td class="r">71</td><td class="barcell"><span class="bar"><span class="track"><span class="fill" style="width:48%"></span></span><span class="pct">48%</span></span></td><td class="r neg hide-sm">&minus;0.3 pts</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>The best and worst calls</h2>
+  <p>The single best pick in five years was Xometry, pitched on Yet Another Value Podcast in June 2024: up 694% since, against 38% for the index — 657 points ahead. The most famous is Meta, pitched on Value After Hours in November 2022, near the bottom, twice in eight days. Both records are still counted separately, and both are more than 440 points ahead of the index.</p>
+  <div class="summary-wrap">
+    <table class="summary">
+      <thead><tr><th>Best Long picks</th><th class="r hide-sm">Return</th><th class="r hide-sm">S&amp;P 500</th><th class="r">Vs index</th></tr></thead>
+      <tbody>
+        <tr><td class="name"><span class="mono">XMTR</span> Xometry<span class="who">Mario Cibelli, Yet Another Value Podcast, 3 Jun 2024</span></td><td class="r hide-sm">+694%</td><td class="r hide-sm">+38%</td><td class="r pos"><strong>+657 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">META</span> Meta Platforms<span class="who">Bill Brewster, Value After Hours, 22 Nov 2022</span></td><td class="r hide-sm">+535%</td><td class="r hide-sm">+81%</td><td class="r pos"><strong>+454 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">META</span> Meta Platforms<span class="who">Bill Brewster, Value After Hours, 15 Nov 2022</span></td><td class="r hide-sm">+529%</td><td class="r hide-sm">+84%</td><td class="r pos"><strong>+445 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">CRWD</span> CrowdStrike<span class="who">Roneal Desai, Business Breakdowns, 1 Sep 2022</span></td><td class="r hide-sm">+492%</td><td class="r hide-sm">+85%</td><td class="r pos"><strong>+406 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">ENR.DE</span> Siemens Energy<span class="who">Mark Hiley, Business Breakdowns, 7 Aug 2024</span></td><td class="r hide-sm">+437%</td><td class="r hide-sm">+37%</td><td class="r pos"><strong>+400 pts</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The worst calls share a shape: cheap-looking stocks that kept getting cheaper while the index marched on. Seritage Growth Properties, a personal holding mentioned on The Investor's Podcast in March 2023, is down 84% against an 83% rise for the index.</p>
+  <div class="summary-wrap">
+    <table class="summary">
+      <thead><tr><th>Worst Long picks</th><th class="r hide-sm">Return</th><th class="r hide-sm">S&amp;P 500</th><th class="r">Vs index</th></tr></thead>
+      <tbody>
+        <tr><td class="name"><span class="mono">SRG</span> Seritage Growth Properties<span class="who">William Green, The Investor's Podcast, 26 Mar 2023</span></td><td class="r hide-sm">&minus;84%</td><td class="r hide-sm">+83%</td><td class="r neg"><strong>&minus;168 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">OLN</span> Olin Corporation<span class="who">Christopher Bloomstran, Value After Hours, 28 Mar 2023</span></td><td class="r hide-sm">&minus;74%</td><td class="r hide-sm">+81%</td><td class="r neg"><strong>&minus;156 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">RH</span> RH (Restoration Hardware)<span class="who">Drew Cohen, Business Breakdowns, 24 May 2023</span></td><td class="r hide-sm">&minus;76%</td><td class="r hide-sm">+75%</td><td class="r neg"><strong>&minus;152 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">VTY.L</span> Vistry Group<span class="who">Adam Patinkin, Yet Another Value Podcast, 7 Jan 2024</span></td><td class="r hide-sm">&minus;95%</td><td class="r hide-sm">+53%</td><td class="r neg"><strong>&minus;148 pts</strong></td></tr>
+        <tr><td class="name"><span class="mono">PSKY</span> ViacomCBS (now Paramount Skydance)<span class="who">Chris Marangi, Business Breakdowns, 26 Jan 2022</span></td><td class="r hide-sm">&minus;69%</td><td class="r hide-sm">+77%</td><td class="r neg"><strong>&minus;146 pts</strong></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>How this is measured</h2>
+  <p>Only explicit pitches count: a speaker pitching a stock long, saying they are buying it, saying it is a good buy, or stating they already own it. Mere mentions do not count. Every classification comes from the full episode transcript, never from show notes.</p>
+  <p>Each pick is measured from the first closing price after the episode — for Value After Hours, after the Tuesday livestream — to the latest completed close, against SPY over exactly the same dates. Returns are price-only, except preferred shares and BDCs, which include distributions. Foreign listings are priced in their listing currency. A Business Breakdowns deep-dive thesis counts as a pitch; an analyst or operator describing their own industry, with no investment decision, does not.</p>
+</section>
+
+<section>
+  <h2>Honest caveats</h2>
+  <p>A hit rate is not the whole story. One Xometry pays for a lot of misses, and the average pick is much closer to the index than the median pick. Windows differ: a 2022 pick and a 2026 pick have faced different markets for different lengths of time, and shows cover different periods. Some categories are small. And none of this says anything about the next pick — past pitch performance does not predict future results.</p>
+  <p>What it does say is simpler. Confident, well-researched stock pitches, made in public by professionals, mostly failed to beat just owning the index. The exceptions were spectacular. Telling them apart in advance was the hard part, and it still is.</p>
+</section>
+
+<div class="cta">
+  <h2>See every record</h2>
+  <p>The tracker is free and fully open: all 808 records with the speaker, the episode, what was said, the entry price and the return since. Search by ticker, company, speaker or show.</p>
+  <a class="btn" href="index.html">Open the tracker</a>
+</div>
+
+<footer>
+  <p><strong>Disclaimer:</strong> This page reports what podcast speakers said and how the stocks they pitched performed afterwards. It is not investment advice, financial advice, or a recommendation or solicitation to buy or sell any security, and nothing here should be relied on as the basis for an investment decision. Speakers' past pitch performance does not predict future results. Always do your own research and consider advice from a licensed financial adviser.</p>
+  <p>All figures as of the 18 Dec 2026 close. This site is not affiliated with or endorsed by the podcasts it tracks. <a href="index.html">Back to the tracker</a></p>
+</footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>2026 in review — Podcast Stock Tracker</title>
+<meta name="description" content="How podcast stock picks from 2026 did against the S&P 500: 72 Long picks, 44% beat the index, and the passes beat the picks again." />
+<link rel="canonical" href="https://cloud49761.github.io/podcast-stocks/year-2026.html" />
+<meta property="og:type" content="article" />
+<meta property="og:title" content="We tracked 350 podcast stock picks for five years. The passes beat the picks." />
+<meta property="og:description" content="40% of picks beat the S&P 500. 58% of the stocks speakers passed on beat the index. 808 records, 2022–2026, every pick measured against SPY." />
+<meta property="og:url" content="https://cloud49761.github.io/podcast-stocks/year-2026.html" />
+<meta property="og:image" content="https://cloud49761.github.io/podcast-stocks/og-findings.png" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="We tracked 350 podcast stock picks for five years. The passes beat the picks." />
+<meta name="twitter:description" content="40% of picks beat the S&P 500. 58% of passes beat the index." />
+<meta name="twitter:image" content="https://cloud49761.github.io/podcast-stocks/og-findings.png" />
+<style>
+  :root{
+    color-scheme: light dark;
+    --bg:#f5f5f7; --surface:#ffffff; --surface2:#f5f5f7; --surface3:#e8e8ed;
+    --ink:#1d1d1f; --ink2:#6e6e73; --ink3:#86868b;
+    --line:#d2d2d7; --line2:#c7c7cc;
+    --navy:#1d1d1f; --navy2:#1d1d1f;
+    --green:#248a3d; --green-bg:#eaf7ee; --green-line:#c3e9cd;
+    --red:#d70015; --red-bg:#fdeef0; --red-line:#f6cdd2;
+    --amber:#b25000; --amber-bg:#fdf3e7; --amber-line:#f3ddc2; --amber-dot:#e8890c;
+    --teal:#007a72; --teal-bg:#e6f5f3; --teal-line:#c2e6e1;
+    --orange:#c93400; --orange-bg:#fdf0e9; --orange-line:#f5d8c8;
+    --grey-bg:#f5f5f7; --grey-ink:#6e6e73;
+    --accent:#0066cc; --accent-hover:#0077ed; --accent-ink:#ffffff;
+    --shadow:0 2px 12px rgba(0,0,0,.04),0 12px 36px rgba(0,0,0,.05);
+    --shadow-hover:0 4px 16px rgba(0,0,0,.06),0 18px 44px rgba(0,0,0,.08);
+    --radius:20px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000000; --surface:#161617; --surface2:#1d1d1f; --surface3:#2a2a2c;
+      --ink:#f5f5f7; --ink2:#a1a1a6; --ink3:#86868b;
+      --line:#333336; --line2:#424245;
+      --navy:#f5f5f7; --navy2:#f5f5f7;
+      --green:#30d158; --green-bg:#0f2b18; --green-line:#1e4d2c;
+      --red:#ff453a; --red-bg:#33120f; --red-line:#5c231e;
+      --amber:#ffb340; --amber-bg:#33240a; --amber-line:#59400f; --amber-dot:#ff9f0a;
+      --teal:#40c8bd; --teal-bg:#0a2b29; --teal-line:#174a46;
+      --orange:#ff8a4c; --orange-bg:#331a0d; --orange-line:#5c3118;
+      --grey-bg:#1d1d1f; --grey-ink:#a1a1a6;
+      --accent:#2997ff; --accent-hover:#53a8ff; --accent-ink:#ffffff;
+      --shadow:0 2px 12px rgba(0,0,0,.4),0 12px 36px rgba(0,0,0,.35);
+      --shadow-hover:0 4px 16px rgba(0,0,0,.5),0 18px 44px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:17px;line-height:1.65;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 24px 88px}
+  a{color:var(--accent);text-decoration:none;font-weight:500}
+  a:hover{text-decoration:underline;text-underline-offset:3px}
+  .mono{font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  ::selection{background:var(--accent);color:#fff}
+
+  header{padding:76px 0 8px}
+  .back{font-size:13.5px;margin:0 0 22px}
+  h1{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:clamp(38px,5.6vw,60px);line-height:1.07;margin:0 0 20px;font-weight:700;letter-spacing:-.022em;color:var(--navy);max-width:940px}
+  .lede{font-size:clamp(18px,2.4vw,21px);line-height:1.5;letter-spacing:-.01em;color:var(--ink2);max-width:820px;margin:0}
+  .lede strong{color:var(--ink);font-weight:600}
+  .asof{font-size:13px;color:var(--ink3);margin:18px 0 0}
+
+  .hero{margin-top:44px;background:var(--surface);border:none;border-radius:var(--radius);box-shadow:var(--shadow);padding:32px 34px}
+  .hero-h{font-size:12px;font-weight:600;color:var(--ink3);margin-bottom:14px}
+  .hero-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 20px}
+  .hero-stat .v{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:clamp(38px,5vw,54px);font-weight:700;line-height:1.15;letter-spacing:-.02em;color:var(--navy);font-variant-numeric:tabular-nums}
+  .hero-stat .l{font-size:14px;line-height:1.5;color:var(--ink2);margin-top:5px}
+  @media (max-width:640px){ .hero-stats{grid-template-columns:1fr} .hero{padding:24px} header{padding-top:44px} section{margin-top:52px} }
+
+  section{margin-top:76px;max-width:900px}
+  h2{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;font-size:clamp(26px,3.4vw,34px);line-height:1.15;margin:0 0 12px;font-weight:700;letter-spacing:-.02em;color:var(--navy)}
+  p{margin:0 0 14px;line-height:1.7}
+  p strong{font-weight:600}
+  .note{font-size:13.5px;color:var(--ink2);line-height:1.65}
+
+  .summary-wrap{background:var(--surface);border:none;border-radius:var(--radius);box-shadow:var(--shadow);margin:18px 0 14px;overflow:hidden;max-width:900px}
+  table.summary{width:100%;border-collapse:collapse;font-size:13.5px}
+  table.summary th{text-align:left;font-size:12px;font-weight:600;color:var(--ink3);padding:13px 12px 11px;border-bottom:1px solid var(--line);white-space:nowrap}
+  table.summary th:first-child,table.summary td:first-child{padding-left:16px}
+  table.summary th:last-child,table.summary td:last-child{padding-right:16px}
+  table.summary td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.5;font-variant-numeric:tabular-nums}
+  table.summary tbody tr:last-child td{border-bottom:none}
+  table.summary tbody tr:hover td{background:var(--surface2)}
+  table.summary th.r,table.summary td.r{text-align:right}
+  table.summary td.name{font-weight:600}
+  table.summary td .who{display:block;font-weight:400;font-size:12.5px;color:var(--ink2)}
+  .barcell{min-width:150px}
+  .bar{display:flex;align-items:center;gap:9px}
+  .bar .track{flex:1;height:8px;border-radius:999px;background:var(--surface3);overflow:hidden}
+  .bar .fill{display:block;height:100%;border-radius:999px;background:var(--accent)}
+  .bar .fill.good{background:var(--green)}
+  .bar .pct{font-weight:700;min-width:38px;text-align:right}
+  @media (max-width:640px){
+    .barcell{min-width:104px}
+    table.summary th,table.summary td{padding:11px 8px}
+    table.summary th:first-child,table.summary td:first-child{padding-left:12px}
+    table.summary th:last-child,table.summary td:last-child{padding-right:12px}
+    .hide-sm{display:none}
+  }
+
+  .cta{margin-top:76px;background:var(--surface);border:none;border-radius:var(--radius);box-shadow:var(--shadow);padding:32px 34px;max-width:900px}
+  .cta h2{margin-bottom:8px}
+  .cta p{color:var(--ink2);margin-bottom:16px}
+  .btn{display:inline-block;background:#0071e3;color:#fff;font-weight:600;font-size:15px;padding:12px 24px;border-radius:999px}
+  .btn:hover{background:#0077ed;text-decoration:none}
+
+  footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.65;color:var(--ink3);max-width:900px}
+  footer p{margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="back"><a href="index.html">&larr; Podcast Stock Tracker</a></p>
+  <h1>2026 in review: the passes beat the picks, again</h1>
+  <p class="asof">All figures as of the 31 Dec 2026 close. 820 records in total; returns measured against SPY over the same dates as each pick.</p>
+  <div class="hero">
+    <div class="hero-stat"><div class="v">44%</div><div class="l">of 72 Long picks from 2026 beat the S&amp;P 500 — 32 of them. The median pick trails the index by 1.2 points.</div></div>
+    <div class="hero-stat"><div class="v">54%</div><div class="l">of the 13 stocks speakers passed on in 2026 beat the index after the episode. Median: +3.4 points.</div></div>
+    <div class="hero-stat"><div class="v">130</div><div class="l">records added from 2026 episodes, across four shows.</div></div>
+  </div>
+  <p>2026 was a better year for podcast picks than the five-year record, and still not a winning one. The median Long pick from a 2026 episode trails the S&amp;P 500 by 1.2 points since it aired, against 9.3 points for the full history. The stocks speakers looked at and passed on did better than the ones they pitched — the same pattern as the full record, in a smaller sample.</p>
+  <h2>By category, 2026 episodes</h2>
+  <table>
+    <tr><th>Category</th><th class="r">Picks</th><th>Beat the index</th><th class="r">Median vs index</th></tr>
+    <tr><td class="name">Pass</td><td class="r">13</td><td>54%</td><td class="r pos">+3.4 pts</td></tr>
+    <tr><td class="name">Watchlist</td><td class="r">17</td><td>53%</td><td class="r pos">+0.5 pts</td></tr>
+    <tr><td class="name">Long (the picks)</td><td class="r">72</td><td>44%</td><td class="r neg">&minus;1.2 pts</td></tr>
+    <tr><td class="name">Short</td><td class="r">9</td><td>33%</td><td class="r neg">&minus;0.8 pts</td></tr>
+  </table>
+  <p>The nine Shorts are the Value After Hours Christmas Special loser draft — Apple, Amazon, Meta, Alphabet, Nvidia, Microsoft, Tesla, Broadcom and TSMC, drafted as 2027's likely worst performers. They have a few trading days behind them; judge them next December.</p>
+  <h2>By show, 2026 Long picks</h2>
+  <table>
+    <tr><th>Show</th><th class="r">Picks</th><th>Beat the index</th><th class="r">Median vs index</th></tr>
+    <tr><td class="name">The Investor's Podcast</td><td class="r">16</td><td>56%</td><td class="r pos">+0.6 pts</td></tr>
+    <tr><td class="name">Value Options</td><td class="r">6</td><td>50%</td><td class="r pos">+1.5 pts</td></tr>
+    <tr><td class="name">Value After Hours</td><td class="r">48</td><td>42%</td><td class="r neg">&minus;1.5 pts</td></tr>
+    <tr><td class="name">Business Breakdowns</td><td class="r">2</td><td>0%</td><td class="r neg">&minus;2.0 pts</td></tr>
+  </table>
+  <h2>Best and worst Long picks of 2026</h2>
+  <table>
+    <tr><th>Stock</th><th>Show</th><th class="r">Return</th><th class="r">Vs index</th></tr>
+    <tr><td class="name">Pool Corp (POOL)</td><td>Value After Hours</td><td class="r pos">+19.3%</td><td class="r pos">+24.5 pts</td></tr>
+    <tr><td class="name">Axalta (AXTA)</td><td>Value After Hours</td><td class="r pos">+29.5%</td><td class="r pos">+22.5 pts</td></tr>
+    <tr><td class="name">Palantir (PLTR)</td><td>The Investor's Podcast</td><td class="r pos">+13.0%</td><td class="r pos">+19.0 pts</td></tr>
+    <tr><td class="name">Mirum Pharmaceuticals (MIRM)</td><td>Value After Hours</td><td class="r pos">+13.2%</td><td class="r pos">+18.0 pts</td></tr>
+    <tr><td class="name">Golfzon (121440.KQ)</td><td>Value After Hours</td><td class="r pos">+12.2%</td><td class="r pos">+17.7 pts</td></tr>
+    <tr><td class="name">Opendoor (OPEN)</td><td>Business Breakdowns</td><td class="r neg">&minus;76.5%</td><td class="r neg">&minus;74.4 pts</td></tr>
+    <tr><td class="name">Ramaco Resources (METC)</td><td>Value After Hours</td><td class="r neg">&minus;66.0%</td><td class="r neg">&minus;71.5 pts</td></tr>
+    <tr><td class="name">Builders FirstSource (BLDR)</td><td>Value After Hours</td><td class="r neg">&minus;47.5%</td><td class="r neg">&minus;50.9 pts</td></tr>
+    <tr><td class="name">Deckers Brands (DECK)</td><td>Value After Hours</td><td class="r neg">&minus;33.4%</td><td class="r neg">&minus;36.7 pts</td></tr>
+    <tr><td class="name">Boeing (BA)</td><td>Value After Hours</td><td class="r neg">&minus;31.3%</td><td class="r neg">&minus;33.0 pts</td></tr>
+  </table>
+  <p>No 2026 pick has had a full year to run, and the best excess return is 24 points against a worst of &minus;74. That asymmetry — capped-looking winners, uncapped losers — is the year's story in one line.</p>
+  <h2>Method</h2>
+  <p>Every explicit pitch on the tracked shows gets a record, classified from the full episode transcript. Entry is the first close after the episode date (the livestream date for Value After Hours); the benchmark is SPY over the same dates. Returns are price-only, except preferreds and BDCs, which are total return. Foreign listings are priced in their listing currency. Full detail is on the <a href="./">tracker</a> and the <a href="findings.html">five-year findings</a>.</p>
+  <p class="asof">All figures as of the 31 Dec 2026 close. This site is not affiliated with or endorsed by the podcasts it tracks.</p>
+</div>
+</body>
+</html>
